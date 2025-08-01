@@ -1,0 +1,6 @@
+{
+    "scripts": {
+        "test": "greybel execute ./src/tests/main.src",
+        "test-in-game": "npm run test -- --env-type in-game"
+    }
+}

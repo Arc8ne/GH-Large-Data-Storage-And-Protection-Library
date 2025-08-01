@@ -1,0 +1,156 @@
+import_code("../main.src")
+
+import_code("../test-lib.src")
+
+test "Write 160,000 characters to a new file that is not to be password-protected", function
+    data = "a" * 160000
+
+    data_file_path = "/home/guest/160000-chars.txt"
+
+    result = set_file_content(data_file_path, data)
+
+    if result isa Exception then fail(
+        "An exception was returned while trying to set the data file's content. Exception message: " + result.message
+    )
+
+    data_file = get_shell().host_computer().File(data_file_path)
+
+    assert(data_file != null, "The data file does not exist.")
+
+    assert(data_file.is_binary() == false, "The data file is a binary file but is supposed to be a text file.")
+
+    data_file_content = get_file_content(data_file_path)
+
+    if data_file_content isa Exception then fail(
+        "An exception was returned while trying to get the data file's content. Exception message: " + data_file_content.message
+    )
+
+    assert(data_file_content == data, "The content of the data file is not the same as the content that was written to it.")
+
+    data_file_deletion_failure_details = data_file.delete()
+
+    assert(data_file_deletion_failure_details == "", "Failed to delete the data file. Details: " + data_file_deletion_failure_details)
+end function
+
+test "Write as many characters as allowed to a new file that is not to be password-protected", function
+    data = "a" * get_max_num_chars_allowed_in_file
+
+    data_file_path = "/home/guest/large-data"
+
+    result = set_file_content(
+        data_file_path,
+        data,
+        {
+            "shell": get_shell("root", "test")
+        }
+    )
+
+    if result isa Exception then fail(
+        "An exception was returned while trying to set the data file's content. Exception message: " + result.message
+    )
+
+    data_file = get_shell().host_computer().File(data_file_path)
+
+    assert(data_file != null, "The data file does not exist.")
+
+    assert(data_file.is_binary() == true, "The data file is a text file but is supposed to be a binary file.")
+
+    assert(data_file.allow_import() == false, "The data file is importable when it is not supposed to be.")
+
+    data_file_content = get_file_content(data_file_path)
+
+    if data_file_content isa Exception then fail(
+        "An exception was returned while trying to get the data file's content. Exception message: " + data_file_content.message
+    )
+
+    assert(data_file_content == data, "The content of the data file is not the same as the content that was written to it.")
+
+    data_file_deletion_failure_details = data_file.delete()
+
+    assert(data_file_deletion_failure_details == "", "Failed to delete the data file. Details: " + data_file_deletion_failure_details)
+end function
+
+test "Write more characters than allowed to a new file that is not to be password-protected", function
+    data = "a" * (get_max_num_chars_allowed_in_file + 1)
+
+    data_file_path = "/home/guest/excessive-data"
+
+    result = set_file_content(
+        data_file_path,
+        data,
+        {
+            "shell": get_shell("root", "test")
+        }
+    )
+
+    if not result isa Exception then fail("No exception was returned when trying to set the data file's content.")
+
+    if result.message != "The specified content is too large to fit in a single file." then
+        fail("The exception message is incorrect. Received exception message: " + result.message)
+    end if
+end function
+
+test "Write 160,000 characters to a new file that is to be password-protected", function
+    data = "a" * 160000
+
+    data_file_path = "/home/guest/secured-160000-chars"
+
+    password = "jshcvbcjehsbga"
+
+    result = set_file_content(
+        data_file_path,
+        data,
+        {
+            "shell": get_shell("root", "test"),
+            "password": password
+        }
+    )
+
+    if result isa Exception then fail(
+        "An exception was returned while trying to set the data file's content. Exception message: " + result.message
+    )
+
+    data_file = get_shell.host_computer.File(data_file_path)
+
+    assert(data_file != null, "The data file does not exist.")
+
+    assert(data_file.is_binary() == true, "The data file is a text file but is supposed to be a binary file.")
+
+    // Ensure that an exception is thrown if an incorrect password is specified.
+    data_file_content = get_file_content(
+        data_file_path,
+        {
+            "password": "incorrectpassword"
+        }
+    )
+
+    assert(
+        data_file_content isa Exception,
+        "No exception was returned when trying to get the data file's content despite an incorrect password being specified."
+    )
+
+    assert(
+        data_file_content.message == "The specified password is incorrect.",
+        "An exception with the wrong message was returned. Returned exception message: "
+    )
+
+    // Then ensure that the correct content is returned if the correct password is specified.
+    data_file_content = get_file_content(
+        data_file_path,
+        {
+            "password": password
+        }
+    )
+
+    if data_file_content isa Exception then fail(
+        "An exception was returned while trying to get the data file's content. Exception message: " + data_file_content.message
+    )
+
+    assert(data_file_content == data, "The content of the data file is not the same as the content that was written to it.")
+
+    data_file_deletion_failure_details = data_file.delete()
+
+    assert(data_file_deletion_failure_details == "", "Failed to delete the data file. Details: " + data_file_deletion_failure_details)
+end function
+
+run_all_tests

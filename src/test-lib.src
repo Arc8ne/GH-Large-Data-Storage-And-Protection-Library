@@ -1,0 +1,44 @@
+_tests = []
+
+_current_test_id = ""
+
+_print_success = function(msg)
+    print("<color=green>" + msg + "</color>")
+end function
+
+_print_error = function(error_msg)
+    print("<color=red>" + error_msg + "</color>")
+end function
+
+fail = function(msg = "")
+    _print_error(_current_test_id + " - ✖")
+
+    if msg != "" then _print_error(msg)
+
+    exit("")
+end function
+
+assert = function(condition, msg = "An assertion failed.")
+    if condition == true then return
+
+    fail(msg)
+end function
+
+test = function(test_id, test_func)
+    _tests.push(
+        {
+            "id": test_id,
+            "func": @test_func
+        }
+    )
+end function
+
+run_all_tests = function
+    for test_obj in _tests
+        globals._current_test_id = test_obj.id
+
+        test_obj.func
+
+        _print_success(_current_test_id + " - ✔")
+    end for
+end function

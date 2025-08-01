@@ -1,0 +1,26 @@
+// @param {any}
+// @param {map}
+// @return {number}
+_key_in_map = function(key, _map)
+    // Manually iterating through the provided map's keys allows us to also handle the case where the map contains a `null` key.
+    for current_key in _map.indexes
+        if current_key == key then return true
+    end for
+
+    return false
+end function
+
+// @type {map}
+// @type {map}
+// @return {null}
+_map_set_defaults = function(_map, defaults)
+    for key in defaults.indexes
+        if _key_in_map(key, _map) == false then _map[key] = defaults[key]
+    end for
+end function
+
+_is_running_in_greybel_mock_env = function
+    if _key_in_map("IS_GREYBEL", globals) == true and globals.IS_GREYBEL == true then return true
+
+    return false
+end function

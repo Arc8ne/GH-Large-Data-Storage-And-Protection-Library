@@ -1,0 +1,369 @@
+import_code("./utils.src")
+
+_MAX_NUM_CHARS_IN_A_TEXT_FILE = 160000
+
+_MAX_NUM_CHARS_IN_A_SRC_FILE_AFTER_ALL_IMPORTS_RESOLVED = 4000000
+
+_NUM_RESERVED_CHARS_IN_NON_PASSWORD_PROTECTED_FILE = 22
+
+_NUM_RESERVED_CHARS_IN_PASSWORD_PROTECTED_FILE = 46
+
+Exception = {}
+
+Exception.classID = "Exception"
+
+Exception.message = ""
+
+Exception.build = function(msg)
+    exception = new Exception
+
+    exception.message = msg
+
+    return exception
+end function
+
+// TODO: Implement this function.
+// generate_guid = function
+//     seed = time()
+
+//     min_random_value = 0
+    
+//     max_random_value = 1000000000000000000
+    
+//     num = floor(
+//         rnd(seed) * (max_random_value - min_random_value + 1) + min_random_value
+//     )
+
+//     return str(num)
+// end function
+
+// @param {shell | null}
+// @return {file | Exception}
+// create_temp_folder = function(shell = null)
+//     if shell == null then shell = get_shell()
+
+//     computer = shell.host_computer()
+
+//     tmp_folder = computer.File("/tmp")
+
+//     if tmp_folder == null then
+//         tmp_folder_creation_result = computer.create_folder("/", "tmp")
+
+//         // TODO: Handle more specific edge cases.
+//         if tmp_folder_creation_result != true then return Exception.build("Unable to create '/tmp' folder.")
+
+//         tmp_folder = computer.File("/tmp")
+//     end if
+
+//     temp_folder_name = generate_guid()
+
+//     while computer.File("/tmp/" + temp_folder_name) != null
+//         temp_folder_name = generate_guid()
+//     end while
+
+//     if computer.create_folder("/tmp", temp_folder_name) != true then return Exception.build(
+//         "Unable to create temporary folder. Details: " + temp_folder_path
+//     )
+
+//     temp_folder_path = "/tmp/" + temp_folder_name
+
+//     temp_folder = computer.File(temp_folder_path)
+
+//     if temp_folder == null then return Exception.build("Unable to retrieve created temporary folder.")
+
+//     return temp_folder
+// end function
+
+// @param {string}
+// @return {string | Exception}
+_get_file_name_from_file_path = function(file_path)
+    file_path_parts = file_path.split("\/")
+
+    if file_path_parts == null then return Exception.build("Unable to split the provided file path.")
+
+    if len(file_path_parts) == 0 then return Exception.build("Unable to extract file name from file path due to file path not having any parts after being split.")
+
+    file_name = file_path_parts[len(file_path_parts) - 1]
+
+    return file_name
+end function
+
+// Optional arguments:
+// - shell {shell | null} (default: null)
+// - password {string | null} (default: null)
+// @param {string}
+// @param {string}
+// @param {map | null}
+// @return {null | Exception}
+set_large_file_content = function(file_path, content, optional_args)
+    if optional_args == null then optional_args = {}
+
+    _map_set_defaults(
+        optional_args,
+        {
+            "shell": null,
+            "password": null
+        }
+    )
+
+    shell = optional_args.shell
+
+    if shell == null then shell = get_shell
+
+    computer = shell.host_computer
+
+    temp_folder = computer.File("/etc")
+
+    if temp_folder isa Exception then return temp_folder
+
+    file_name = _get_file_name_from_file_path(file_path)
+
+    if file_name isa Exception then return file_name
+
+    entrypoint_src_file_name = file_name + ".src"
+
+    computer.touch(temp_folder.path, entrypoint_src_file_name)
+
+    entrypoint_src_file_path = temp_folder.path + "/" + entrypoint_src_file_name
+
+    entrypoint_src_file = computer.File(entrypoint_src_file_path)
+
+    num_chunks = ceil(len(content) / _MAX_NUM_CHARS_IN_A_TEXT_FILE)
+
+    chunk_index = 0
+
+    while chunk_index < num_chunks
+        chunk_file_name = str(chunk_index)
+
+        computer.touch(temp_folder.path(), chunk_file_name)
+
+        chunk_file_path = temp_folder.path() + "/" + chunk_file_name
+
+        chunk_src_file = computer.File(chunk_file_path)
+
+        chunk_chars = ""
+
+        index_of_first_char_of_chunk_in_string = chunk_index * _MAX_NUM_CHARS_IN_A_TEXT_FILE
+
+        if chunk_index < num_chunks -1 then
+            chunk_chars = content[index_of_first_char_of_chunk_in_string:(chunk_index + 1) * _MAX_NUM_CHARS_IN_A_TEXT_FILE]
+        else
+            chunk_chars = content[index_of_first_char_of_chunk_in_string:]
+        end if
+
+        chunk_src_file.set_content(chunk_chars)
+
+        chunk_index += 1
+    end while
+
+    entrypoint_src_file_content = ""
+
+    if optional_args.password isa string then entrypoint_src_file_content += "if params[0] == """ + optional_args.password + """ then "
+
+    entrypoint_src_file_content += "get_custom_object.a="""
+
+    chunk_index = 0
+
+    while chunk_index < num_chunks
+        entrypoint_src_file_content += "import_code(""" + temp_folder.path() + "/" + chunk_index + """)"
+
+        chunk_index += 1
+    end while
+
+    entrypoint_src_file_content += """"
+
+    // if is_running_in_greybel_mock_env() == true then
+    //     while true
+    //         import_code_matches = entrypoint_src_file_content.matches("import_code\(""[^""]*""\)")
+
+    //         if import_code_matches.len() == 0 then break
+
+    //         import_code_string = import_code_matches.values[0]
+
+    //         imported_file_path = import_code_string.matches("""[^""]*""").values[0].replace("""", "")
+
+    //         imported_file = computer.File(imported_file_path)
+
+    //         imported_file_code = imported_file.get_content()
+
+    //         import_code_string_start_index = import_code_matches.indexes[0]
+
+    //         entrypoint_src_file_content = entrypoint_src_file_content[:import_code_string_start_index] + imported_file_code + entrypoint_src_file_content[import_code_string_start_index + len(import_code_string):]
+    //     end while
+    // end if
+
+    entrypoint_src_file.set_content(entrypoint_src_file_content)
+
+    build_result = shell.build(
+        entrypoint_src_file_path,
+        parent_path(file_path)
+    )
+
+    entrypoint_src_file.delete()
+
+    chunk_index = 0
+
+    while chunk_index < num_chunks
+        chunk_file_name = str(chunk_index)
+
+        chunk_file_path = temp_folder.path() + "/" + chunk_file_name
+
+        chunk_src_file = computer.File(chunk_file_path)
+
+        chunk_src_file.delete()
+
+        chunk_index += 1
+    end while
+
+    if build_result == "Compiler Error: import_code: The 4mb limit for code inclusion has been exceeded" then
+        return Exception.build("The specified content is too large to fit in a single file.")
+    end if
+
+    if build_result != "" then return Exception.build("Compilation failed with the following reason: " + build_result)
+end function
+
+// Optional arguments:
+// - shell {shell | null} (default: null)
+// - password {string | null} (default: null)
+// @param {string}
+// @param {string}
+// @param {map | null}
+// @return {null | Exception}
+set_file_content = function(file_path, content, optional_args)
+    if optional_args == null then optional_args = {}
+
+    _map_set_defaults(
+        optional_args,
+        {
+            "shell": null,
+            "password": null
+        }
+    )
+
+    shell = optional_args.shell
+
+    if shell == null then shell = get_shell
+
+    folder_path = parent_path(file_path)
+
+    computer = shell.host_computer
+
+    file = computer.File(file_path)
+
+    if len(content) <= _MAX_NUM_CHARS_IN_A_TEXT_FILE and optional_args.password == null then
+        if file == null then
+            file_name = _get_file_name_from_file_path(file_path)
+
+            if file_name isa Exception then return file_name
+
+            file_creation_result = computer.touch(folder_path, file_name)
+
+            if file_creation_result != true then return Exception.build("Failed to create the file. Reason: " + file_creation_result)
+
+            file = computer.File(file_path)
+        end if
+
+        set_content_result = file.set_content(content)
+
+        if set_content_result isa string then
+            return Exception.build("Failed to set the content of the file at the specified path. Details: " + set_content_result)
+        end if
+
+        if set_content_result == false then
+            if content == null then return Exception.build("The specified content is null.")
+
+            return Exception.build("Unable to set the content of the file at the specified path due to having insufficient permissions.")
+        end if
+
+        if set_content_result == null then return Exception.build("The file at the specified path got deleted.")
+
+        return
+    end if
+
+    if file != null then file.delete()
+
+    return set_large_file_content(file_path, content, optional_args)
+end function
+
+// Optional arguments:
+// - password {string | null} (default: null)
+// @param {string}
+// @param {map | null}
+// @return {string | Exception}
+get_large_file_content = function(file_path, optional_args)
+    if optional_args == null then optional_args = {}
+
+    _map_set_defaults(
+        optional_args,
+        {
+            "password": null
+        }
+    )
+
+    shell = get_shell
+
+    if optional_args.password == null then optional_args.password = ""
+
+    shell.launch(file_path, optional_args.password)
+
+    if _key_in_map("a", get_custom_object) == false then return Exception.build("The specified password is incorrect.")
+
+    content = get_custom_object.a
+
+    return content
+end function
+
+// Optional arguments:
+// - password {string | null} (default: null)
+// @param {string}
+// @param {map | null}
+// @return {string | Exception}
+get_file_content = function(file_path, optional_args)
+    if optional_args == null then optional_args = {}
+
+    _map_set_defaults(
+        optional_args,
+        {
+            "password": null
+        }
+    )
+
+    computer = get_shell.host_computer
+
+    file = computer.File(file_path)
+
+    if file == null then return Exception.build("The file at the specified path does not exist.")
+
+    if file.is_binary() == false then
+        file_content = file.get_content()
+
+        if file_content == null then return Exception.build("Failed to get the content of the file at the specified path.")
+
+        return file_content
+    end if
+
+    file_content = get_large_file_content(file_path, optional_args)
+
+    return file_content
+end function
+
+// Optional arguments:
+// - password {string | null} (default: null)
+// @param {map | null}
+// @return {number}
+get_max_num_chars_allowed_in_file = function(optional_args)
+    if optional_args == null then optional_args = {}
+
+    _map_set_defaults(
+        optional_args,
+        {
+            "password": null
+        }
+    )
+
+    if optional_args.password == null then
+        return _MAX_NUM_CHARS_IN_A_SRC_FILE_AFTER_ALL_IMPORTS_RESOLVED - _NUM_RESERVED_CHARS_IN_NON_PASSWORD_PROTECTED_FILE
+    end if
+
+    return _MAX_NUM_CHARS_IN_A_SRC_FILE_AFTER_ALL_IMPORTS_RESOLVED - _NUM_RESERVED_CHARS_IN_PASSWORD_PROTECTED_FILE - len(optional_args.password)
+end function
